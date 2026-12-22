@@ -158,7 +158,7 @@ The repository is configured to deploy the **static demo dashboard** to GitHub
 Pages when changes are pushed to `master`. After the first successful workflow,
 open:
 
-<https://nghiant2921-creator.github.io/homed/>
+<https://nghiantcreator.github.io/homed/>
 
 To enable the first deployment, open the repository's **Settings → Pages** and
 select **GitHub Actions** as the build and deployment source. The workflow is
