@@ -1,6 +1,7 @@
 import express from "express";
 import multer from "multer";
 import cors from "cors";
+import { randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
 import "dotenv/config";
@@ -15,7 +16,14 @@ app.use(express.json());
 fs.mkdirSync("uploads", { recursive: true });
 fs.mkdirSync("results", { recursive: true });
 
-const upload = multer({ dest: "uploads/" });
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: "uploads/",
+    filename: (_req, file, callback) => {
+      callback(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`);
+    },
+  }),
+});
 
 function saveResultRecord(type, payload) {
   const filename = `${type}_${Date.now()}.json`;

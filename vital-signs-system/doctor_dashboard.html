@@ -156,6 +156,25 @@
       .button:focus-visible { outline: 3px solid #8ccfbd; outline-offset: 2px; }
       #file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 
+      .input-panel { margin-bottom: 16px; }
+      .input-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+      .upload-control { display: grid; gap: 7px; color: #30454c; font-size: 12px; font-weight: 700; }
+      .upload-control input, .upload-control textarea {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 10px;
+        background: #fff;
+        color: #30454c;
+        font: inherit;
+        font-weight: 400;
+      }
+      .upload-control input[type="file"] { font-size: 11px; }
+      .upload-control textarea { min-height: 76px; resize: vertical; }
+      .upload-control input:focus-visible, .upload-control textarea:focus-visible { outline: 3px solid #8ccfbd; outline-offset: 2px; }
+      .upload-help { color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.5; }
+      .input-panel .button { margin-top: 14px; }
+
       .error { min-height: 18px; margin: -7px 0 14px; color: #a23c32; font-size: 12px; }
 
       .metrics {
@@ -252,6 +271,7 @@
       @media (max-width: 760px) {
         .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .lower-grid { grid-template-columns: 1fr; }
+        .input-grid { grid-template-columns: 1fr; }
         .heading-row { align-items: flex-start; flex-direction: column; }
       }
 
@@ -262,6 +282,7 @@
         .toolbar, .status-card { align-items: flex-start; flex-direction: column; }
         .toolbar-actions { width: 100%; }
         .toolbar-actions .button { width: 100%; }
+        .input-panel > .button { width: 100%; }
         .card { padding: 16px; }
         .legend { gap: 8px; }
       }
@@ -305,9 +326,37 @@
         <div class="toolbar-actions">
           <input id="file-input" type="file" accept=".jsonl,.json,.txt,application/json" />
           <label class="button" for="file-input">Nạp JSONL từ daemon</label>
-          <button class="button" id="analyze-button" type="button" disabled>Phân tích bản ghi mới nhất</button>
+          <button class="button" id="analyze-button" type="button" disabled>Phân tích dữ liệu đã chọn</button>
         </div>
       </section>
+
+      <section class="card input-panel" aria-labelledby="input-title">
+        <div class="card-heading">
+          <div>
+            <h2 id="input-title">Dữ liệu bổ sung</h2>
+            <p class="card-description">Chọn dữ liệu cần kết hợp; chỉ gửi tới backend sau khi bấm phân tích.</p>
+          </div>
+        </div>
+        <div class="input-grid">
+          <label class="upload-control" for="tongue-file-input">
+            Ảnh lưỡi
+            <input id="tongue-file-input" type="file" accept="image/*" />
+            <span class="upload-help" id="tongue-file-name">Chưa chọn ảnh. Cần có trọng số YOLO đã huấn luyện để nhận diện.</span>
+          </label>
+          <label class="upload-control" for="gait-file-input">
+            Ảnh hoặc video dáng đi
+            <input id="gait-file-input" type="file" accept="image/*,video/*" />
+            <span class="upload-help" id="gait-file-name">Chưa chọn tệp. Dùng video ngắn để thử nghiệm trên CPU.</span>
+          </label>
+          <label class="upload-control" for="clinical-note">
+            Ghi chú (không bắt buộc)
+            <textarea id="clinical-note" maxlength="2000" placeholder="Thông tin bổ sung để mô hình tổng hợp tham khảo"></textarea>
+            <span class="upload-help">Không nhập tên, thông tin định danh hoặc dữ liệu nhạy cảm của bệnh nhân.</span>
+          </label>
+        </div>
+        <p class="upload-help">Bản GitHub Pages công khai không gửi dữ liệu tới API. Ảnh/video chỉ được xử lý khi backend riêng được cấu hình và người dùng bấm phân tích.</p>
+      </section>
+
       <p class="error" id="error-message" role="status" aria-live="polite"></p>
 
       <section class="metrics" aria-label="Chỉ số mới nhất">
@@ -370,8 +419,16 @@
             <div class="analysis-value" id="analysis-fall"></div>
           </div>
           <div class="analysis-field">
+            <div class="analysis-label">Đầu ra mô hình dáng đi</div>
+            <div class="analysis-value" id="analysis-fall-result"></div>
+          </div>
+          <div class="analysis-field">
             <div class="analysis-label">Nhận định lưỡi YHCT</div>
             <div class="analysis-value" id="analysis-tongue"></div>
+          </div>
+          <div class="analysis-field">
+            <div class="analysis-label">Đầu ra mô hình lưỡi</div>
+            <div class="analysis-value" id="analysis-tongue-result"></div>
           </div>
           <div class="analysis-field">
             <div class="analysis-label">Khuyến nghị tổng hợp</div>
@@ -431,6 +488,18 @@
       let isDemo = true;
       let isAnalyzing = false;
       const apiAnalysisEnabled = !window.location.hostname.endsWith(".github.io");
+
+      function selectedFile(id) {
+        return byId(id).files?.[0] ?? null;
+      }
+
+      function canAnalyze() {
+        return apiAnalysisEnabled && !isAnalyzing && (
+          (!isDemo && records.length > 0) ||
+          selectedFile("tongue-file-input") !== null ||
+          selectedFile("gait-file-input") !== null
+        );
+      }
 
       function normalizeRecord(record) {
         if (!record || typeof record !== "object" || record.status === "WARMING_UP") return null;
@@ -524,11 +593,11 @@
 
       function render() {
         const latest = records[records.length - 1];
-        byId("analyze-button").disabled = isDemo || isAnalyzing || !apiAnalysisEnabled;
+        byId("analyze-button").disabled = !canAnalyze();
         byId("analyze-button").textContent = isAnalyzing
           ? "Đang phân tích…"
           : apiAnalysisEnabled
-            ? "Phân tích bản ghi mới nhất"
+            ? "Phân tích dữ liệu đã chọn"
             : "Phân tích chỉ khả dụng khi chạy local";
         byId("source-label").textContent = sourceName;
         byId("record-title").textContent = isDemo ? "Hồ sơ minh họa" : "Dữ liệu từ tệp JSONL";
@@ -551,7 +620,9 @@
       function renderAnalysisResult(result) {
         const insight = result.geminiInsight ?? {};
         const analysis = insight.analysis ?? {};
-        const latest = records[records.length - 1];
+        const vitalSigns = result.vitalSigns ?? insight.raw_cv?.vitalSigns;
+        const tongueResult = result.tongueResult ?? insight.raw_cv?.tongueResult;
+        const fallResult = result.fallResult ?? insight.raw_cv?.fallResult;
         const alertLabels = {
           LOW: "Thấp",
           MEDIUM: "Trung bình",
@@ -564,14 +635,21 @@
           ? `Phân tích bằng ${insight.model ?? "Gemini"} · kết quả tham khảo, không phải chẩn đoán.`
           : (insight.message ?? "Không có diễn giải từ mô hình ngôn ngữ.");
         byId("analysis-alert-level").textContent = alertLabels[analysis.alert_level] ?? "Chưa đánh giá";
-        byId("analysis-vitals").textContent =
-          `Tick ${latest.tick}: nhịp tim ${latest.hr.toFixed(0)} bpm · SpO₂ ${latest.spo2.toFixed(1)}% · góc thân ${latest.torso.toFixed(1)}° · nhãn edge: ${latest.prediction}.`;
+        byId("analysis-vitals").textContent = vitalSigns
+          ? `Tick ${vitalSigns.tick}: nhịp tim ${Number(vitalSigns.hr ?? vitalSigns.hr_raw).toFixed(0)} bpm · SpO₂ ${Number(vitalSigns.spo2).toFixed(1)}% · góc thân ${Number(vitalSigns.torso_deg).toFixed(1)}° · nhãn edge: ${vitalSigns.prediction ?? "Chưa có nhãn"}.`
+          : "Không gửi dữ liệu Vital Signs.";
         byId("analysis-vitals-text").textContent =
-          analysis.vital_signs_assessment ?? "Chưa có diễn giải Vital Signs từ Gemini.";
+          analysis.vital_signs_assessment ?? (vitalSigns ? "Chưa có diễn giải Vital Signs từ Gemini." : "Không có dữ liệu để đánh giá.");
         byId("analysis-fall").textContent =
-          analysis.fall_gait_assessment ?? "Không gửi dữ liệu ảnh/video dáng đi trong yêu cầu này.";
+          analysis.fall_gait_assessment ?? (fallResult ? "Chưa có diễn giải dáng đi từ Gemini." : "Không gửi ảnh/video dáng đi.");
+        byId("analysis-fall-result").textContent = fallResult
+          ? JSON.stringify(fallResult, null, 2)
+          : "Không có đầu ra mô hình.";
         byId("analysis-tongue").textContent =
-          analysis.tcm_syndrome_summary ?? "Không gửi ảnh lưỡi trong yêu cầu này.";
+          analysis.tcm_syndrome_summary ?? (tongueResult ? "Chưa có diễn giải lưỡi từ Gemini." : "Không gửi ảnh lưỡi.");
+        byId("analysis-tongue-result").textContent = tongueResult
+          ? JSON.stringify(tongueResult, null, 2)
+          : "Không có đầu ra mô hình.";
         byId("analysis-recommendation").textContent =
           analysis.combined_recommendation ?? "Chưa có khuyến nghị tổng hợp.";
       }
@@ -590,22 +668,30 @@
           byId("error-message").textContent = "Bản demo công khai không gửi dữ liệu tới API.";
           return;
         }
-        if (isDemo || records.length === 0) {
-          byId("error-message").textContent = "Hãy nạp JSONL có bản ghi hợp lệ trước khi phân tích.";
+        const tongueFile = selectedFile("tongue-file-input");
+        const gaitFile = selectedFile("gait-file-input");
+        if ((isDemo || records.length === 0) && !tongueFile && !gaitFile) {
+          byId("error-message").textContent = "Hãy nạp JSONL hoặc chọn ảnh lưỡi/ảnh-video dáng đi trước khi phân tích.";
           return;
         }
 
-        const latest = records[records.length - 1];
         const formData = new FormData();
-        formData.set("vital_signs", JSON.stringify({
-          tick: latest.tick,
-          hr: latest.hr,
-          spo2: latest.spo2,
-          torso_deg: latest.torso,
-          prediction: latest.prediction,
-          confidence: latest.confidence,
-          trigger_vlm_hitl: latest.alert,
-        }));
+        if (!isDemo && records.length > 0) {
+          const latest = records[records.length - 1];
+          formData.set("vital_signs", JSON.stringify({
+            tick: latest.tick,
+            hr: latest.hr,
+            spo2: latest.spo2,
+            torso_deg: latest.torso,
+            prediction: latest.prediction,
+            confidence: latest.confidence,
+            trigger_vlm_hitl: latest.alert,
+          }));
+        }
+        if (tongueFile) formData.set("tongue_image", tongueFile);
+        if (gaitFile) formData.set("gait_media", gaitFile);
+        const note = byId("clinical-note").value.trim();
+        if (note) formData.set("note", note);
 
         byId("error-message").textContent = "";
         byId("analysis-card").hidden = true;
@@ -627,6 +713,18 @@
           render();
         }
       });
+
+      for (const [inputId, labelId] of [
+        ["tongue-file-input", "tongue-file-name"],
+        ["gait-file-input", "gait-file-name"],
+      ]) {
+        byId(inputId).addEventListener("change", (event) => {
+          const file = event.target.files?.[0];
+          byId(labelId).textContent = file ? `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB` : "Chưa chọn tệp.";
+          byId("error-message").textContent = "";
+          render();
+        });
+      }
 
       function parseFileContents(text) {
         const trimmed = text.trim();

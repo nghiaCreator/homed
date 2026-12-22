@@ -116,10 +116,12 @@ code. The YOLO training and inference scripts do not need a Gemini key.
 
 ## Run the doctor dashboard on Windows
 
-The Vite/React app opens the doctor-facing Vital Signs dashboard first. It
-reuses `vital-signs-system/doctor_dashboard.html`; its current sample data is
-for preview only, and selected JSONL files are read locally in the browser.
-The existing Express API can run separately on Ubuntu. In the repository root:
+The Vite/React app opens the doctor-facing dashboard. It reuses
+`vital-signs-system/doctor_dashboard.html`; sample telemetry is for preview
+only, and selected JSONL files are read locally in the browser. The dashboard
+can also submit an optional tongue image, gait image/video, and note to the
+existing holistic API. The Express API can run separately on Ubuntu. In the
+repository root:
 
 ```powershell
 npm ci
@@ -139,6 +141,16 @@ Start the dashboard and open the printed local URL (normally
 ```powershell
 npm run dev
 ```
+
+For local analysis, start the backend with `npm run server` and configure its
+`GEMINI_API_KEY` in the backend `.env` if Gemini summaries are wanted. The
+backend also needs the Python inference dependencies and available model
+weights: train/place tongue weights as described above, and provide the
+YOLO pose weights used by `fall-detection-system/infer_fall.py`. Uploads are
+sent only after clicking **Phân tích dữ liệu đã chọn**; the backend stores
+uploaded media under `uploads/` and analysis JSON under `results/`. Use only
+authorized test data without patient identifiers. The public GitHub Pages demo
+does not submit these inputs to an API.
 
 ### Share a public preview
 
